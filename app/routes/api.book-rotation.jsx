@@ -293,26 +293,27 @@ export async function action({ request }) {
     });
 
     const beginResponse = await admin.graphql(`
-      mutation {
+    mutation {
         orderEditBegin(id: "${order.id}") {
-          calculatedOrder {
+        calculatedOrder {
             id
             lineItems(first: 50) {
-              nodes {
+            nodes {
                 id
                 quantity
-                originalLineItem {
-                  id
+                title
+                variant {
+                id
                 }
-              }
             }
-          }
-          userErrors {
+            }
+        }
+        userErrors {
             field
             message
-          }
         }
-      }
+        }
+    }
     `);
 
     const beginData = await beginResponse.json();
@@ -331,7 +332,7 @@ export async function action({ request }) {
     const calculatedOrderId = calculatedOrder.id;
 
     const calculatedLineItem = calculatedOrder.lineItems.nodes.find(
-      (item) => item.originalLineItem?.id === subscriptionItem.id
+    (item) => item.variant?.id === subscriptionItem.variant.id
     );
 
     if (!calculatedLineItem) {
