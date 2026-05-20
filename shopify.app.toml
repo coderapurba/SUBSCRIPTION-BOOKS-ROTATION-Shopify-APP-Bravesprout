@@ -47,9 +47,9 @@ api_version = "2026-07"
 [auth]
 redirect_urls = [
   "https://subscription-books-rotation-shopify.vercel.app/api/auth",
-  "https://your-vercel-domain.vercel.app/auth/callback",
-  "https://your-vercel-domain.vercel.app/auth/shopify/callback",
-  "https://your-vercel-domain.vercel.app/api/auth/callback"
+  "https://subscription-books-rotation-shopify.vercel.app/auth/callback",
+  "https://subscription-books-rotation-shopify.vercel.app/auth/shopify/callback",
+  "https://subscription-books-rotation-shopify.vercel.app/api/auth/callback"
 ]
 
 [build]
