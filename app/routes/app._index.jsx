@@ -1,12 +1,22 @@
+import { useLoaderData } from "react-router";
 import { authenticate } from "../shopify.server";
 import { boundary } from "@shopify/shopify-app-react-router/server";
 
 export const loader = async ({ request }) => {
-  await authenticate.admin(request);
-  return null;
+  const { session } = await authenticate.admin(request);
+
+  return {
+    shop: session.shop,
+  };
 };
 
 export default function Index() {
+  const { shop } = useLoaderData();
+
+  const storeHandle = shop.replace(".myshopify.com", "");
+
+  const adminBaseUrl = `https://admin.shopify.com/store/${storeHandle}`;
+
   return (
     <s-page heading="Subscription Books Rotation">
       {/* Overview */}
@@ -50,26 +60,29 @@ export default function Index() {
       <s-section heading="Important Links">
         <s-stack direction="inline" gap="base">
           <s-button
-            href="/admin/apps/flow"
+            href={`${adminBaseUrl}/apps/flow`}
             target="_blank"
             variant="secondary"
           >
             Open Shopify Flow
           </s-button>
+
           <s-button
-            href="/admin/content/metaobjects"
+            href={`${adminBaseUrl}/content/metaobjects`}
             target="_blank"
             variant="secondary"
           >
             Open Metaobjects
           </s-button>
+
           <s-button
-            href="/admin/apps/loop-subscriptions"
+            href={`${adminBaseUrl}/apps/loop-subscriptions`}
             target="_blank"
             variant="secondary"
           >
             Open Loop Subscriptions
           </s-button>
+
           <s-button
             href="https://vercel.com/dashboard"
             target="_blank"
@@ -86,6 +99,7 @@ export default function Index() {
           <s-paragraph>
             <s-text tone="subdued">Production API endpoint:</s-text>
           </s-paragraph>
+
           <s-box
             padding="base"
             borderWidth="base"
@@ -100,6 +114,7 @@ export default function Index() {
           <s-paragraph>
             <s-text tone="subdued">Required secret header:</s-text>
           </s-paragraph>
+
           <s-box
             padding="base"
             borderWidth="base"
@@ -114,6 +129,7 @@ export default function Index() {
           <s-paragraph>
             <s-text tone="subdued">Required database:</s-text>
           </s-paragraph>
+
           <s-paragraph>
             Prisma Postgres in production. SQLite can be used locally.
           </s-paragraph>
