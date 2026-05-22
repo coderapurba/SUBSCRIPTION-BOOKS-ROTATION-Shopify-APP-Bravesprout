@@ -11,9 +11,24 @@ function getOrderGid(orderId) {
 
 function getVariantType(title = "") {
   const lower = title.toLowerCase();
+
   if (lower.includes("buy 2")) return "buy_2";
   if (lower.includes("buy 3")) return "buy_3";
+
   return "buy_1";
+}
+
+function getVariantMetafieldKeys(variantType) {
+  return {
+    variantTypeKey: `variant_type_${variantType}`,
+    currentIndexKey: `current_index_${variantType}`,
+  };
+}
+
+function getSavedIndexValue(customer, variantType) {
+  if (variantType === "buy_2") return customer?.currentIndexBuy2?.value;
+  if (variantType === "buy_3") return customer?.currentIndexBuy3?.value;
+  return customer?.currentIndexBuy1?.value;
 }
 
 async function updateCustomerMetafields({
@@ -22,6 +37,9 @@ async function updateCustomerMetafields({
   currentIndex,
   variantType,
 }) {
+  const { variantTypeKey, currentIndexKey } =
+    getVariantMetafieldKeys(variantType);
+
   const response = await admin.graphql(`
     mutation {
       metafieldsSet(
@@ -29,14 +47,14 @@ async function updateCustomerMetafields({
           {
             ownerId: "${customerId}"
             namespace: "book_subscription"
-            key: "current_index"
+            key: "${currentIndexKey}"
             type: "number_integer"
             value: "${currentIndex}"
           },
           {
             ownerId: "${customerId}"
             namespace: "book_subscription"
-            key: "variant_type"
+            key: "${variantTypeKey}"
             type: "single_line_text_field"
             value: "${variantType}"
           },
@@ -99,16 +117,33 @@ export async function action({ request }) {
           name
           customer {
             id
-            currentIndex: metafield(namespace: "book_subscription", key: "current_index") {
+
+            currentIndexBuy1: metafield(namespace: "book_subscription", key: "current_index_buy_1") {
               value
             }
-            variantType: metafield(namespace: "book_subscription", key: "variant_type") {
+            variantTypeBuy1: metafield(namespace: "book_subscription", key: "variant_type_buy_1") {
               value
             }
+
+            currentIndexBuy2: metafield(namespace: "book_subscription", key: "current_index_buy_2") {
+              value
+            }
+            variantTypeBuy2: metafield(namespace: "book_subscription", key: "variant_type_buy_2") {
+              value
+            }
+
+            currentIndexBuy3: metafield(namespace: "book_subscription", key: "current_index_buy_3") {
+              value
+            }
+            variantTypeBuy3: metafield(namespace: "book_subscription", key: "variant_type_buy_3") {
+              value
+            }
+
             rotationMode: metafield(namespace: "book_subscription", key: "mode") {
               value
             }
           }
+
           lineItems(first: 50) {
             nodes {
               id
@@ -151,9 +186,16 @@ export async function action({ request }) {
       });
     }
 
-    const variantType =
-      order.customer?.variantType?.value ||
-      getVariantType(subscriptionItem.variant?.title);
+    const variantType = getVariantType(subscriptionItem.variant?.title);
+    const { currentIndexKey, variantTypeKey } =
+      getVariantMetafieldKeys(variantType);
+
+    console.log("DETECTED VARIANT TYPE:", {
+      variantTitle: subscriptionItem.variant?.title,
+      variantType,
+      currentIndexKey,
+      variantTypeKey,
+    });
 
     const metaobjectResponse = await admin.graphql(`
       query {
@@ -193,10 +235,18 @@ export async function action({ request }) {
 
         entry.fields.forEach((field) => {
           if (field.key === "active") item.active = field.value === "true";
-          if (field.key === "sort_order") item.sortOrder = Number(field.value || 999);
-          if (field.key === "buy_1_variant") item.buy_1_variant = field.reference?.id;
-          if (field.key === "buy_2_variant") item.buy_2_variant = field.reference?.id;
-          if (field.key === "buy_3_variant") item.buy_3_variant = field.reference?.id;
+          if (field.key === "sort_order") {
+            item.sortOrder = Number(field.value || 999);
+          }
+          if (field.key === "buy_1_variant") {
+            item.buy_1_variant = field.reference?.id;
+          }
+          if (field.key === "buy_2_variant") {
+            item.buy_2_variant = field.reference?.id;
+          }
+          if (field.key === "buy_3_variant") {
+            item.buy_3_variant = field.reference?.id;
+          }
         });
 
         return item;
@@ -216,14 +266,10 @@ export async function action({ request }) {
     const currentVariantId = subscriptionItem.variant.id;
 
     const initialIndex = entries.findIndex((entry) => {
-      return (
-        entry.buy_1_variant === currentVariantId ||
-        entry.buy_2_variant === currentVariantId ||
-        entry.buy_3_variant === currentVariantId
-      );
+      return entry[`${variantType}_variant`] === currentVariantId;
     });
 
-    const savedIndexValue = order.customer?.currentIndex?.value;
+    const savedIndexValue = getSavedIndexValue(order.customer, variantType);
 
     const hasExistingIndex =
       savedIndexValue !== null &&
@@ -239,13 +285,16 @@ export async function action({ request }) {
     console.log("CURRENT STATE:", {
       order: order.name,
       variantType,
+      variantTypeKey,
+      currentIndexKey,
       currentIndex,
+      savedIndexValue,
       hasExistingIndex,
       initialIndex,
     });
 
     if (!hasExistingIndex) {
-      console.log("FIRST ORDER DETECTED. Saving metafields only.");
+      console.log("FIRST ORDER FOR THIS VARIANT TYPE. Saving only.");
 
       await updateCustomerMetafields({
         admin,
@@ -256,10 +305,12 @@ export async function action({ request }) {
 
       return Response.json({
         success: true,
-        mode: "first_order_saved_only",
+        mode: "first_order_for_variant_type_saved_only",
         order: order.name,
-        currentIndex,
         variantType,
+        variantTypeKey,
+        currentIndexKey,
+        currentIndex,
       });
     }
 
@@ -279,16 +330,13 @@ export async function action({ request }) {
       });
     }
 
-    // IMPORTANT FIX:
-    // If restart points back to the same variant already on the order,
-    // skip order edit but still update customer current_index.
     if (currentVariantId === nextVariantId) {
-      console.log("SAME VARIANT ON ORDER. SKIPPING ORDER EDIT BUT UPDATING INDEX.", {
+      console.log("SAME VARIANT ON ORDER. Updating index only.", {
         order: order.name,
-        currentVariantId,
-        nextVariantId,
         previousIndex: currentIndex,
         newIndex: selectedIndex,
+        variantType,
+        currentIndexKey,
       });
 
       await updateCustomerMetafields({
@@ -306,6 +354,8 @@ export async function action({ request }) {
         previousIndex: currentIndex,
         newIndex: selectedIndex,
         variantType,
+        variantTypeKey,
+        currentIndexKey,
       });
     }
 
@@ -315,6 +365,8 @@ export async function action({ request }) {
       addVariant: nextVariantId,
       selectedBook: selectedEntry.displayName,
       selectedIndex,
+      variantType,
+      currentIndexKey,
     });
 
     const beginResponse = await admin.graphql(`
@@ -457,9 +509,11 @@ export async function action({ request }) {
       order: order.name,
       previousIndex: currentIndex,
       newIndex: selectedIndex,
+      variantType,
+      variantTypeKey,
+      currentIndexKey,
       addedVariantId: nextVariantId,
       selectedBook: selectedEntry.displayName,
-      variantType,
     });
 
     return Response.json({
@@ -468,9 +522,11 @@ export async function action({ request }) {
       order: order.name,
       previousIndex: currentIndex,
       newIndex: selectedIndex,
+      variantType,
+      variantTypeKey,
+      currentIndexKey,
       addedVariantId: nextVariantId,
       selectedBook: selectedEntry.displayName,
-      variantType,
     });
   } catch (error) {
     console.error("BOOK ROTATION ERROR:", error);
