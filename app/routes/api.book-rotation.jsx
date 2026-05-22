@@ -16,6 +16,63 @@ function getVariantType(title = "") {
   return "buy_1";
 }
 
+async function updateCustomerMetafields({
+  admin,
+  customerId,
+  currentIndex,
+  variantType,
+}) {
+  const response = await admin.graphql(`
+    mutation {
+      metafieldsSet(
+        metafields: [
+          {
+            ownerId: "${customerId}"
+            namespace: "book_subscription"
+            key: "current_index"
+            type: "number_integer"
+            value: "${currentIndex}"
+          },
+          {
+            ownerId: "${customerId}"
+            namespace: "book_subscription"
+            key: "variant_type"
+            type: "single_line_text_field"
+            value: "${variantType}"
+          },
+          {
+            ownerId: "${customerId}"
+            namespace: "book_subscription"
+            key: "mode"
+            type: "single_line_text_field"
+            value: "restart"
+          }
+        ]
+      ) {
+        metafields {
+          key
+          value
+        }
+        userErrors {
+          field
+          message
+        }
+      }
+    }
+  `);
+
+  const data = await response.json();
+  console.log("CUSTOMER METAFIELDS UPDATE:", JSON.stringify(data, null, 2));
+
+  const errors = data?.data?.metafieldsSet?.userErrors || [];
+
+  if (errors.length) {
+    throw new Error(JSON.stringify(errors));
+  }
+
+  return data;
+}
+
 export async function action({ request }) {
   console.log("BOOK ROTATION API HIT");
 
@@ -135,25 +192,11 @@ export async function action({ request }) {
         };
 
         entry.fields.forEach((field) => {
-          if (field.key === "active") {
-            item.active = field.value === "true";
-          }
-
-          if (field.key === "sort_order") {
-            item.sortOrder = Number(field.value || 999);
-          }
-
-          if (field.key === "buy_1_variant") {
-            item.buy_1_variant = field.reference?.id;
-          }
-
-          if (field.key === "buy_2_variant") {
-            item.buy_2_variant = field.reference?.id;
-          }
-
-          if (field.key === "buy_3_variant") {
-            item.buy_3_variant = field.reference?.id;
-          }
+          if (field.key === "active") item.active = field.value === "true";
+          if (field.key === "sort_order") item.sortOrder = Number(field.value || 999);
+          if (field.key === "buy_1_variant") item.buy_1_variant = field.reference?.id;
+          if (field.key === "buy_2_variant") item.buy_2_variant = field.reference?.id;
+          if (field.key === "buy_3_variant") item.buy_3_variant = field.reference?.id;
         });
 
         return item;
@@ -204,60 +247,12 @@ export async function action({ request }) {
     if (!hasExistingIndex) {
       console.log("FIRST ORDER DETECTED. Saving metafields only.");
 
-      const firstMetafieldResponse = await admin.graphql(`
-        mutation {
-          metafieldsSet(
-            metafields: [
-              {
-                ownerId: "${order.customer.id}"
-                namespace: "book_subscription"
-                key: "current_index"
-                type: "number_integer"
-                value: "${currentIndex}"
-              },
-              {
-                ownerId: "${order.customer.id}"
-                namespace: "book_subscription"
-                key: "variant_type"
-                type: "single_line_text_field"
-                value: "${variantType}"
-              },
-              {
-                ownerId: "${order.customer.id}"
-                namespace: "book_subscription"
-                key: "mode"
-                type: "single_line_text_field"
-                value: "restart"
-              }
-            ]
-          ) {
-            metafields {
-              key
-              value
-            }
-            userErrors {
-              field
-              message
-            }
-          }
-        }
-      `);
-
-      const firstMetafieldData = await firstMetafieldResponse.json();
-      console.log(
-        "FIRST METAFIELD DATA:",
-        JSON.stringify(firstMetafieldData, null, 2)
-      );
-
-      const firstErrors =
-        firstMetafieldData.data.metafieldsSet.userErrors;
-
-      if (firstErrors.length) {
-        return Response.json({
-          success: false,
-          error: firstErrors,
-        });
-      }
+      await updateCustomerMetafields({
+        admin,
+        customerId: order.customer.id,
+        currentIndex,
+        variantType,
+      });
 
       return Response.json({
         success: true,
@@ -284,6 +279,36 @@ export async function action({ request }) {
       });
     }
 
+    // IMPORTANT FIX:
+    // If restart points back to the same variant already on the order,
+    // skip order edit but still update customer current_index.
+    if (currentVariantId === nextVariantId) {
+      console.log("SAME VARIANT ON ORDER. SKIPPING ORDER EDIT BUT UPDATING INDEX.", {
+        order: order.name,
+        currentVariantId,
+        nextVariantId,
+        previousIndex: currentIndex,
+        newIndex: selectedIndex,
+      });
+
+      await updateCustomerMetafields({
+        admin,
+        customerId: order.customer.id,
+        currentIndex: selectedIndex,
+        variantType,
+      });
+
+      return Response.json({
+        success: true,
+        mode: "same_variant_skipped_order_edit",
+        message: "Same variant already on order. Customer index updated.",
+        order: order.name,
+        previousIndex: currentIndex,
+        newIndex: selectedIndex,
+        variantType,
+      });
+    }
+
     console.log("RENEWAL ORDER DETECTED. Replacing item:", {
       order: order.name,
       removeLineItem: subscriptionItem.id,
@@ -293,27 +318,27 @@ export async function action({ request }) {
     });
 
     const beginResponse = await admin.graphql(`
-    mutation {
+      mutation {
         orderEditBegin(id: "${order.id}") {
-        calculatedOrder {
+          calculatedOrder {
             id
             lineItems(first: 50) {
-            nodes {
+              nodes {
                 id
                 quantity
                 title
                 variant {
-                id
+                  id
                 }
+              }
             }
-            }
-        }
-        userErrors {
+          }
+          userErrors {
             field
             message
+          }
         }
-        }
-    }
+      }
     `);
 
     const beginData = await beginResponse.json();
@@ -322,17 +347,14 @@ export async function action({ request }) {
     const beginErrors = beginData.data.orderEditBegin.userErrors;
 
     if (beginErrors.length) {
-      return Response.json({
-        success: false,
-        error: beginErrors,
-      });
+      return Response.json({ success: false, error: beginErrors });
     }
 
     const calculatedOrder = beginData.data.orderEditBegin.calculatedOrder;
     const calculatedOrderId = calculatedOrder.id;
 
     const calculatedLineItem = calculatedOrder.lineItems.nodes.find(
-    (item) => item.variant?.id === subscriptionItem.variant.id
+      (item) => item.variant?.id === subscriptionItem.variant.id
     );
 
     if (!calculatedLineItem) {
@@ -366,10 +388,7 @@ export async function action({ request }) {
     const removeErrors = removeData.data.orderEditSetQuantity.userErrors;
 
     if (removeErrors.length) {
-      return Response.json({
-        success: false,
-        error: removeErrors,
-      });
+      return Response.json({ success: false, error: removeErrors });
     }
 
     const addResponse = await admin.graphql(`
@@ -396,10 +415,7 @@ export async function action({ request }) {
     const addErrors = addData.data.orderEditAddVariant.userErrors;
 
     if (addErrors.length) {
-      return Response.json({
-        success: false,
-        error: addErrors,
-      });
+      return Response.json({ success: false, error: addErrors });
     }
 
     const commitResponse = await admin.graphql(`
@@ -427,62 +443,15 @@ export async function action({ request }) {
     const commitErrors = commitData.data.orderEditCommit.userErrors;
 
     if (commitErrors.length) {
-      return Response.json({
-        success: false,
-        error: commitErrors,
-      });
+      return Response.json({ success: false, error: commitErrors });
     }
 
-    const metafieldResponse = await admin.graphql(`
-      mutation {
-        metafieldsSet(
-          metafields: [
-            {
-              ownerId: "${order.customer.id}"
-              namespace: "book_subscription"
-              key: "current_index"
-              type: "number_integer"
-              value: "${selectedIndex}"
-            },
-            {
-              ownerId: "${order.customer.id}"
-              namespace: "book_subscription"
-              key: "variant_type"
-              type: "single_line_text_field"
-              value: "${variantType}"
-            },
-            {
-              ownerId: "${order.customer.id}"
-              namespace: "book_subscription"
-              key: "mode"
-              type: "single_line_text_field"
-              value: "restart"
-            }
-          ]
-        ) {
-          metafields {
-            key
-            value
-          }
-          userErrors {
-            field
-            message
-          }
-        }
-      }
-    `);
-
-    const metafieldData = await metafieldResponse.json();
-    console.log("METAFIELD DATA:", JSON.stringify(metafieldData, null, 2));
-
-    const metafieldErrors = metafieldData.data.metafieldsSet.userErrors;
-
-    if (metafieldErrors.length) {
-      return Response.json({
-        success: false,
-        error: metafieldErrors,
-      });
-    }
+    await updateCustomerMetafields({
+      admin,
+      customerId: order.customer.id,
+      currentIndex: selectedIndex,
+      variantType,
+    });
 
     console.log("SUCCESS RESULT:", {
       order: order.name,
