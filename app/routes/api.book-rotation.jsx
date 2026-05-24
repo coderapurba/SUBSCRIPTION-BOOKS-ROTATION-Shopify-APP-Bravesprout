@@ -1,5 +1,6 @@
 import { unauthenticated } from "../shopify.server";
 
+// const SHOP_DOMAIN = process.env.SHOP_DOMAIN;
 const SHOP_DOMAIN = process.env.SHOP_DOMAIN;
 const FLOW_SECRET = "my_secret_key_123";
 
