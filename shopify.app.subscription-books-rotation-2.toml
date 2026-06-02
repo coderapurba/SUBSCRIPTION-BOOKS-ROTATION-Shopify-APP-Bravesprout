@@ -2,7 +2,7 @@
 
 client_id = "fa4f409b980eea0d73fe17e9eac336ca"
 name = "Subscription Books Rotation 2"
-application_url = "https://example.com"
+application_url = "https://subscription-books-rotation-shopify-sigma.vercel.app"
 embedded = true
 
 [webhooks]
@@ -15,4 +15,9 @@ optional_scopes = [ ]
 use_legacy_install_flow = false
 
 [auth]
-redirect_urls = [ ]
+redirect_urls = [
+  "https://subscription-books-rotation-shopify-sigma.vercel.app/api/auth",
+  "https://subscription-books-rotation-shopify-sigma.vercel.app/auth/callback",
+  "https://subscription-books-rotation-shopify-sigma.vercel.app/auth/shopify/callback",
+  "https://subscription-books-rotation-shopify-sigma.vercel.app/api/auth/callback"
+]
