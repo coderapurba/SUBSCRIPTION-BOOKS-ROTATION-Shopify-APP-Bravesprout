@@ -1,9 +1,9 @@
 # Learn more about configuring your app at https://shopify.dev/docs/apps/tools/cli/configuration
 
 client_id = "7c0def2e65bf1ea9fcbe67c1a4d84018"
-application_url = "https://subscription-books-rotation-shopify.vercel.app"
+application_url = "https://subscription-books-rotation-shopify-xi.vercel.app"
 embedded = true
-name = "Subscription Books Rotation"
+name = "Subscription Books Rotation 2"
 
 [access_scopes]
 # Learn more at https://shopify.dev/docs/apps/tools/cli/configuration#access_scopes
@@ -46,10 +46,10 @@ api_version = "2026-07"
 
 [auth]
 redirect_urls = [
-  "https://subscription-books-rotation-shopify.vercel.app/api/auth",
-  "https://subscription-books-rotation-shopify.vercel.app/auth/callback",
-  "https://subscription-books-rotation-shopify.vercel.app/auth/shopify/callback",
-  "https://subscription-books-rotation-shopify.vercel.app/api/auth/callback"
+  "https://subscription-books-rotation-shopify-xi.vercel.app/api/auth",
+  "https://subscription-books-rotation-shopify-xi.vercel.app/auth/callback",
+  "https://subscription-books-rotation-shopify-xi.vercel.app/auth/shopify/callback",
+  "https://subscription-books-rotation-shopify-xi.vercel.app/api/auth/callback"
 ]
 
 [build]

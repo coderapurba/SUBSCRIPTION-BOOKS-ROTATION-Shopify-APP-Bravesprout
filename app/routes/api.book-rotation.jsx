@@ -2,7 +2,7 @@ import { unauthenticated } from "../shopify.server";
 
 // const SHOP_DOMAIN = "rafi-theme.myshopify.com";
 const SHOP_DOMAIN = process.env.SHOP_DOMAIN;
-const FLOW_SECRET = "my_secret_key_123";
+const FLOW_SECRET = "my_secret_key_124";
 
 function getOrderGid(orderId) {
   if (!orderId) return null;
@@ -101,7 +101,7 @@ export async function action({ request }) {
     if (secret !== FLOW_SECRET) {
       return Response.json(
         { success: false, error: "Unauthorized" },
-        { status: 401 }
+        { status: 401 },
       );
     }
 
@@ -177,7 +177,7 @@ export async function action({ request }) {
     }
 
     const subscriptionItem = order.lineItems.nodes.find(
-      (item) => item.sellingPlan?.name
+      (item) => item.sellingPlan?.name,
     );
 
     if (!subscriptionItem) {
@@ -407,7 +407,7 @@ export async function action({ request }) {
     const calculatedOrderId = calculatedOrder.id;
 
     const calculatedLineItem = calculatedOrder.lineItems.nodes.find(
-      (item) => item.variant?.id === subscriptionItem.variant.id
+      (item) => item.variant?.id === subscriptionItem.variant.id,
     );
 
     if (!calculatedLineItem) {
